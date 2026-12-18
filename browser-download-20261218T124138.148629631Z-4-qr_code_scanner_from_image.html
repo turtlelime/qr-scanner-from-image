@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Code Scanner from Image</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- jsQR Library for reliable client-side QR decoding -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* Custom subtle focus ring for keyboard accessibility */
+    :focus-visible {
+      outline: 2px solid #4f46e5;
+      outline-offset: 2px;
+    }
+    /* Smooth pulse animation for camera viewfinder */
+    @keyframes scanline {
+      0% { transform: translateY(0%); opacity: 0.7; }
+      50% { transform: translateY(100%); opacity: 1; }
+      100% { transform: translateY(0%); opacity: 0.7; }
+    }
+    .animate-scanline {
+      animation: scanline 2.6s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Main Container -->
+  <div class="flex-1 w-full max-w-3xl mx-auto px-4 py-8 sm:py-12">
+
+    <!-- Header -->
+    <header class="text-center mb-8">
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-600 text-white shadow-sm mb-4">
+        <!-- QR Icon SVG -->
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 7h3v3H7V7zm7 0h3v3h-3V7zM7 14h3v3H7v-3zm7 0h3v3h-3v-3z" />
+        </svg>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">QR Code Scanner from Image</h1>
+      <p class="mt-2 text-sm sm:text-base text-slate-600 max-w-xl mx-auto">
+        Upload, drag &amp; drop, or paste any QR image to decode it instantly right in your browser.
+      </p>
+      <!-- Privacy Badge -->
+      <div class="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+        <span>100% private &amp; local — images are never uploaded to any server.</span>
+      </div>
+    </header>
+
+    <!-- Main Tool Card -->
+    <main class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+
+      <!-- Mode Switcher Tabs (Image vs Optional Camera) -->
+      <div class="flex border-b border-slate-200 bg-slate-50/70 p-1.5 gap-1.5" role="tablist" aria-label="Scanner input mode">
+        <button
+          id="tab-image"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-image"
+          class="flex-1 py-2.5 px-4 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2 bg-white text-slate-900 shadow-sm border border-slate-200/80"
+        >
+          <svg class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          Image File
+        </button>
+        <button
+          id="tab-camera"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-camera"
+          class="flex-1 py-2.5 px-4 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/60"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          Camera <span class="text-xs font-normal text-slate-400">(Optional)</span>
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-8">
+
+        <!-- PANEL 1: Image Upload / Drop / Paste -->
+        <section id="panel-image" role="tabpanel" aria-labelledby="tab-image">
+          <!-- Hidden File Input -->
+          <input
+            id="file-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+            class="sr-only"
+            aria-label="Upload a QR code image"
+          />
+
+          <!-- Dropzone Area (shown when no image is loaded) -->
+          <div
+            id="dropzone"
+            tabindex="0"
+            role="button"
+            aria-label="Upload QR image area. Click to select a file, drag and drop an image, or press Ctrl+V to paste."
+            class="relative border-2 border-dashed border-slate-300 rounded-2xl p-8 sm:p-12 text-center cursor-pointer transition-all hover:border-indigo-400 hover:bg-indigo-50/40 bg-slate-50/50"
+          >
+            <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+              <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <p class="text-base font-semibold text-slate-800">
+              Drop your QR image here, or <span class="text-indigo-600 underline underline-offset-2">browse</span>
+            </p>
+            <p class="mt-2 text-xs sm:text-sm text-slate-500">
+              Supports PNG, JPG, and WebP &bull; You can also paste (<kbd class="px-1.5 py-0.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded">Ctrl+V</kbd> / <kbd class="px-1.5 py-0.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded">⌘+V</kbd>)
+            </p>
+          </div>
+
+          <!-- Image Preview Area (hidden initially) -->
+          <div id="preview-wrapper" class="hidden">
+            <div class="relative rounded-2xl border border-slate-200 bg-slate-100 overflow-hidden flex items-center justify-center p-4 min-h-[200px] max-h-[380px]">
+              <img
+                id="image-preview"
+                src=""
+                alt="Preview of the uploaded QR code image"
+                class="max-h-[340px] max-w-full object-contain rounded-xl shadow-sm bg-white"
+              />
+              <!-- Loading Overlay -->
+              <div id="decoding-spinner" class="hidden absolute inset-0 bg-white/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2">
+                <div class="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+                <span class="text-sm font-medium text-slate-700">Decoding QR code...</span>
+              </div>
+            </div>
+
+            <!-- Action buttons under preview -->
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p id="file-meta" class="text-xs text-slate-500 truncate max-w-[260px] sm:max-w-sm"></p>
+              <div class="flex items-center gap-2">
+                <button
+                  id="btn-scan-another"
+                  type="button"
+                  class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
+                >
+                  Scan another image
+                </button>
+                <button
+                  id="btn-clear"
+                  type="button"
+                  class="px-4 py-2 rounded-xl text-sm font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-colors"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 2: Optional Camera Scanner -->
+        <section id="panel-camera" class="hidden" role="tabpanel" aria-labelledby="tab-camera">
+          <div class="rounded-2xl border border-slate-200 bg-slate-900 overflow-hidden relative aspect-video max-h-[360px] flex items-center justify-center">
+            <video id="camera-video" class="w-full h-full object-cover hidden" playsinline muted></video>
+            <!-- Scanning Overlay Frame -->
+            <div id="camera-overlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div class="w-48 h-48 sm:w-56 sm:h-56 border-2 border-white/80 rounded-2xl relative overflow-hidden shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]">
+                <div class="w-full h-0.5 bg-indigo-400 shadow-[0_0_12px_#818cf8] animate-scanline"></div>
+              </div>
+            </div>
+            <!-- Placeholder / Graceful Fallback UI -->
+            <div id="camera-placeholder" class="text-center p-6 text-slate-300 max-w-sm">
+              <div class="w-12 h-12 rounded-2xl bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <p id="camera-status-text" class="text-sm font-medium text-white">Camera is off</p>
+              <p id="camera-subtext" class="mt-1 text-xs text-slate-400">Allow camera permission to scan a QR code directly, or use the Image File tab.</p>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <button
+              id="btn-start-camera"
+              type="button"
+              class="px-5 py-2.5 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
+            >
+              Start Camera
+            </button>
+            <button
+              id="btn-stop-camera"
+              type="button"
+              class="hidden px-5 py-2.5 rounded-xl text-sm font-medium bg-slate-800 text-white hover:bg-slate-700 transition-colors"
+            >
+              Stop Camera
+            </button>
+          </div>
+        </section>
+
+        <!-- Error / Alert Box -->
+        <div
+          id="error-box"
+          role="alert"
+          aria-live="assertive"
+          class="hidden mt-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3"
+        >
+          <svg class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div class="text-sm">
+            <p id="error-title" class="font-semibold text-rose-900">No QR code found</p>
+            <p id="error-detail" class="mt-0.5 text-rose-700">Try a clearer, higher-contrast image or crop closer to the QR code.</p>
+          </div>
+        </div>
+
+        <!-- Result Card -->
+        <section
+          id="result-card"
+          aria-live="polite"
+          class="hidden mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 sm:p-6"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-600 text-white">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
+              <h2 class="text-sm font-semibold text-slate-900">Decoded Result</h2>
+            </div>
+            <!-- Detected Type Badge -->
+            <span
+              id="type-badge"
+              class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200"
+            >
+              TEXT
+            </span>
+          </div>
+
+          <!-- Decoded Content Box -->
+          <div class="relative">
+            <pre
+              id="decoded-output"
+              class="w-full p-4 rounded-xl bg-white border border-slate-200 text-slate-900 text-sm font-mono whitespace-pre-wrap break-all max-h-60 overflow-y-auto shadow-inner"
+            ></pre>
+          </div>
+
+          <!-- Parsed Extra Details (e.g. for Wi-Fi / UPI / Email / Phone) -->
+          <div id="parsed-details" class="hidden mt-3 p-3.5 rounded-xl bg-white/80 border border-emerald-200/80 text-xs text-slate-700 space-y-1"></div>
+
+          <!-- Action Buttons -->
+          <div class="mt-4 flex flex-wrap items-center gap-2.5">
+            <button
+              id="btn-copy"
+              type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span id="copy-label">Copy result</span>
+            </button>
+
+            <a
+              id="btn-open-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-sm"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+              <span>Open link safely</span>
+            </a>
+
+            <button
+              id="btn-reset-result"
+              type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-colors ml-auto"
+            >
+              Clear / Reset
+            </button>
+          </div>
+          <p id="safe-link-note" class="hidden mt-2 text-xs text-slate-500">
+            Always verify the destination domain before entering sensitive information. Links open in a new tab with <code class="text-slate-700">noopener noreferrer</code>.
+          </p>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- How to Use Section -->
+    <section class="mt-8 bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
+      <h2 class="text-lg font-semibold text-slate-900 mb-4">How to use</h2>
+      <ol class="grid grid-cols-1 sm:grid-cols-3 gap-5 text-sm text-slate-600">
+        <li class="flex gap-3">
+          <span class="shrink-0 w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center border border-indigo-100">1</span>
+          <div>
+            <p class="font-semibold text-slate-900">Provide a QR image</p>
+            <p class="mt-1">Drag and drop a PNG, JPG, or WebP file, click to upload, or paste a screenshot directly with <span class="font-medium text-slate-800">Ctrl+V</span>.</p>
+          </div>
+        </li>
+        <li class="flex gap-3">
+          <span class="shrink-0 w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center border border-indigo-100">2</span>
+          <div>
+            <p class="font-semibold text-slate-900">Instant local decode</p>
+            <p class="mt-1">The QR code is analyzed inside your browser with no uploads. The tool automatically identifies URLs, UPI, Wi-Fi, emails, and phone numbers.</p>
+          </div>
+        </li>
+        <li class="flex gap-3">
+          <span class="shrink-0 w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center border border-indigo-100">3</span>
+          <div>
+            <p class="font-semibold text-slate-900">Copy or open safely</p>
+            <p class="mt-1">Copy the decoded text in one click, open verified web links safely in a new tab, or switch to the optional Camera tab to scan live.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Hidden Processing Canvas -->
+    <canvas id="decode-canvas" class="hidden" aria-hidden="true"></canvas>
+
+    <!-- Footer -->
+    <footer class="mt-8 text-center text-xs text-slate-500">
+      Powered locally in your browser &bull; No tracking, no backend, no sign-up required.
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- DOM Elements ---
+      const tabImage = document.getElementById('tab-image');
+      const tabCamera = document.getElementById('tab-camera');
+      const panelImage = document.getElementById('panel-image');
+      const panelCamera = document.getElementById('panel-camera');
+
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file-input');
+      const previewWrapper = document.getElementById('preview-wrapper');
+      const imagePreview = document.getElementById('image-preview');
+      const fileMeta = document.getElementById('file-meta');
+      const decodingSpinner = document.getElementById('decoding-spinner');
+
+      const btnScanAnother = document.getElementById('btn-scan-another');
+      const btnClear = document.getElementById('btn-clear');
+
+      const errorBox = document.getElementById('error-box');
+      const errorTitle = document.getElementById('error-title');
+      const errorDetail = document.getElementById('error-detail');
+
+      const resultCard = document.getElementById('result-card');
+      const typeBadge = document.getElementById('type-badge');
+      const decodedOutput = document.getElementById('decoded-output');
+      const parsedDetails = document.getElementById('parsed-details');
+      const btnCopy = document.getElementById('btn-copy');
+      const copyLabel = document.getElementById('copy-label');
+      const btnOpenLink = document.getElementById('btn-open-link');
+      const safeLinkNote = document.getElementById('safe-link-note');
+      const btnResetResult = document.getElementById('btn-reset-result');
+
+      const decodeCanvas = document.getElementById('decode-canvas');
+      const ctx = decodeCanvas.getContext('2d', { willReadFrequently: true });
+
+      // Camera Elements
+      const cameraVideo = document.getElementById('camera-video');
+      const cameraOverlay = document.getElementById('camera-overlay');
+      const cameraPlaceholder = document.getElementById('camera-placeholder');
+      const cameraStatusText = document.getElementById('camera-status-text');
+      const cameraSubtext = document.getElementById('camera-subtext');
+      const btnStartCamera = document.getElementById('btn-start-camera');
+      const btnStopCamera = document.getElementById('btn-stop-camera');
+
+      let currentObjectUrl = null;
+      let currentDecodedText = '';
+      let cameraStream = null;
+      let cameraRafId = null;
+      let copyTimeoutId = null;
+
+      // --- Tab Switching ---
+      function switchTab(mode) {
+        const isImage = mode === 'image';
+        tabImage.setAttribute('aria-selected', String(isImage));
+        tabCamera.setAttribute('aria-selected', String(!isImage));
+
+        if (isImage) {
+          stopCamera();
+          panelImage.classList.remove('hidden');
+          panelCamera.classList.add('hidden');
+          tabImage.className = 'flex-1 py-2.5 px-4 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2 bg-white text-slate-900 shadow-sm border border-slate-200/80';
+          tabCamera.className = 'flex-1 py-2.5 px-4 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/60';
+        } else {
+          panelImage.classList.add('hidden');
+          panelCamera.classList.remove('hidden');
+          tabCamera.className = 'flex-1 py-2.5 px-4 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2 bg-white text-slate-900 shadow-sm border border-slate-200/80';
+          tabImage.className = 'flex-1 py-2.5 px-4 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/60';
+        }
+      }
+
+      tabImage.addEventListener('click', () => switchTab('image'));
+      tabCamera.addEventListener('click', () => switchTab('camera'));
+
+      // --- Error & Result Helpers ---
+      function hideError() {
+        errorBox.classList.add('hidden');
+      }
+
+      function showError(title, detail) {
+        hideResult();
+        errorTitle.textContent = title;
+        errorDetail.textContent = detail;
+        errorBox.classList.remove('hidden');
+      }
+
+      function hideResult() {
+        resultCard.classList.add('hidden');
+        parsedDetails.classList.add('hidden');
+        parsedDetails.innerHTML = '';
+        btnOpenLink.classList.add('hidden');
+        safeLinkNote.classList.add('hidden');
+        currentDecodedText = '';
+      }
+
+      function clearAll() {
+        hideError();
+        hideResult();
+        if (currentObjectUrl) {
+          URL.revokeObjectURL(currentObjectUrl);
+          currentObjectUrl = null;
+        }
+        imagePreview.src = '';
+        fileMeta.textContent = '';
+        fileInput.value = '';
+        previewWrapper.classList.add('hidden');
+        dropzone.classList.remove('hidden');
+        decodingSpinner.classList.add('hidden');
+      }
+
+      // --- Content Type Detection & Safe Parsing ---
+      function detectType(raw) {
+        const text = raw.trim();
+        const lower = text.toLowerCase();
+
+        // UPI
+        if (lower.startsWith('upi://')) {
+          return { label: 'UPI Payment', kind: 'upi', color: 'bg-amber-100 text-amber-800 border-amber-200' };
+        }
+        // Wi-Fi
+        if (/^WIFI:/i.test(text)) {
+          return { label: 'Wi-Fi', kind: 'wifi', color: 'bg-sky-100 text-sky-800 border-sky-200' };
+        }
+        // Email
+        if (lower.startsWith('mailto:') || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+          return { label: 'Email', kind: 'email', color: 'bg-purple-100 text-purple-800 border-purple-200' };
+        }
+        // Phone
+        if (lower.startsWith('tel:') || /^\+?[\d\s\-()]{7,18}$/.test(text)) {
+          return { label: 'Phone', kind: 'phone', color: 'bg-teal-100 text-teal-800 border-teal-200' };
+        }
+        // URL (strictly http/https for safe opening)
+        if (/^https?:\/\//i.test(text)) {
+          try {
+            const u = new URL(text);
+            if (u.protocol === 'http:' || u.protocol === 'https:') {
+              return { label: 'URL', kind: 'url', url: u.href, color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+            }
+          } catch (_) {
+            // Fall through to text
+          }
+        }
+        // Domain-like URL without scheme (don't auto-link unless unambiguous, just label as URL)
+        if (/^www\.[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(text)) {
+          return { label: 'URL', kind: 'url', url: 'https://' + text, color: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+        }
+        // Default Text
+        return { label: 'Text', kind: 'text', color: 'bg-slate-200 text-slate-800 border-slate-300' };
+      }
+
+      function addDetailRow(container, key, value) {
+        if (!value) return;
+        const row = document.createElement('div');
+        row.className = 'flex flex-wrap gap-1';
+        const k = document.createElement('span');
+        k.className = 'font-semibold text-slate-900';
+        k.textContent = key + ': ';
+        const v = document.createElement('span');
+        v.className = 'text-slate-700 break-all';
+        v.textContent = value;
+        row.appendChild(k);
+        row.appendChild(v);
+        container.appendChild(row);
+      }
+
+      function renderResult(text) {
+        hideError();
+        currentDecodedText = text;
+        decodedOutput.textContent = text;
+
+        const info = detectType(text);
+        typeBadge.textContent = info.label.toUpperCase();
+        typeBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ' + info.color;
+
+        // Safe link button
+        if (info.kind === 'url' && info.url) {
+          btnOpenLink.href = info.url;
+          btnOpenLink.classList.remove('hidden');
+          safeLinkNote.classList.remove('hidden');
+        } else {
+          btnOpenLink.classList.add('hidden');
+          safeLinkNote.classList.add('hidden');
+        }
+
+        // Optional structured details for Wi-Fi and UPI
+        parsedDetails.innerHTML = '';
+        if (info.kind === 'wifi') {
+          const ssid = (text.match(/S:([^;]*);/i) || [])[1];
+          const pass = (text.match(/P:([^;]*);/i) || [])[1];
+          const auth = (text.match(/T:([^;]*);/i) || [])[1];
+          addDetailRow(parsedDetails, 'Network (SSID)', ssid);
+          addDetailRow(parsedDetails, 'Security', auth || 'None');
+          addDetailRow(parsedDetails, 'Password', pass || '(empty)');
+          parsedDetails.classList.remove('hidden');
+        } else if (info.kind === 'upi') {
+          try {
+            const u = new URL(text);
+            addDetailRow(parsedDetails, 'Payee Address (VPA)', u.searchParams.get('pa'));
+            addDetailRow(parsedDetails, 'Payee Name', u.searchParams.get('pn'));
+            addDetailRow(parsedDetails, 'Amount', u.searchParams.get('am'));
+            addDetailRow(parsedDetails, 'Note', u.searchParams.get('tn'));
+            if (parsedDetails.children.length > 0) {
+              parsedDetails.classList.remove('hidden');
+            }
+          } catch (_) {
+            parsedDetails.classList.add('hidden');
+          }
+        } else {
+          parsedDetails.classList.add('hidden');
+        }
+
+        // Reset copy button label
+        copyLabel.textContent = 'Copy result';
+        resultCard.classList.remove('hidden');
+      }
+
+      // --- Multi-Pass QR Decoding Engine ---
+      function decodeImageElement(img) {
+        if (typeof jsQR !== 'function') {
+          throw new Error('QR decoder library failed to load. Please check your internet connection and reload.');
+        }
+
+        const origW = img.naturalWidth || img.width;
+        const origH = img.naturalHeight || img.height;
+        if (!origW || !origH) return null;
+
+        // Try multiple scales & inversion attempts for high reliability
+        const maxSizes = [1200, 800, 1600, 500];
+        for (const maxDim of maxSizes) {
+          let w = origW;
+          let h = origH;
+          if (Math.max(w, h) > maxDim) {
+            const scale = maxDim / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+
+          decodeCanvas.width = w;
+          decodeCanvas.height = h;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const result = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+          if (result && result.data) {
+            return result.data;
+          }
+        }
+        return null;
+      }
+
+      function processImageFile(file) {
+        if (!file) return;
+        const validTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp'];
+        if (!file.type.startsWith('image/') || (file.type && !validTypes.includes(file.type))) {
+          showError('Unsupported file type', 'Please upload a PNG, JPG, or WebP image file.');
+          return;
+        }
+
+        hideError();
+        hideResult();
+
+        if (currentObjectUrl) {
+          URL.revokeObjectURL(currentObjectUrl);
+        }
+        currentObjectUrl = URL.createObjectURL(file);
+
+        // Update UI to preview state
+        dropzone.classList.add('hidden');
+        previewWrapper.classList.remove('hidden');
+        decodingSpinner.classList.remove('hidden');
+
+        const sizeKB = Math.max(1, Math.round(file.size / 1024));
+        fileMeta.textContent = `${file.name || 'Pasted image'} (${sizeKB} KB)`;
+
+        const img = new Image();
+        img.onload = function () {
+          imagePreview.src = currentObjectUrl;
+          // Allow browser to paint spinner before decoding
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              try {
+                const decoded = decodeImageElement(img);
+                decodingSpinner.classList.add('hidden');
+                if (decoded) {
+                  renderResult(decoded);
+                } else {
+                  showError(
+                    'No QR code found in this image',
+                    'Make sure the QR code is sharp, well-lit, uncropped, and has enough quiet space around the edges.'
+                  );
+                }
+              } catch (err) {
+                decodingSpinner.classList.add('hidden');
+                showError('Could not decode image', err.message || 'An unexpected error occurred while processing the image.');
+              }
+            }, 30);
+          });
+        };
+        img.onerror = function () {
+          decodingSpinner.classList.add('hidden');
+          showError('Image could not be read', 'The file may be corrupted or in an unsupported format.');
+        };
+        img.src = currentObjectUrl;
+      }
+
+      // --- Event Listeners: Upload, Drag & Drop, Paste ---
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) processImageFile(file);
+      });
+
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.add('border-indigo-500', 'bg-indigo-50');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropzone.classList.remove('border-indigo-500', 'bg-indigo-50');
+        });
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const file = dt && dt.files && dt.files[0];
+        if (file) processImageFile(file);
+      });
+
+      // Global Paste Support (Ctrl+V / Cmd+V)
+      window.addEventListener('paste', (e) => {
+        if (!e.clipboardData || !e.clipboardData.items) return;
+        for (let i = 0; i < e.clipboardData.items.length; i++) {
+          const item = e.clipboardData.items[i];
+          if (item.type.indexOf('image') !== -1) {
+            const file = item.getAsFile();
+            if (file) {
+              switchTab('image');
+              processImageFile(file);
+              e.preventDefault();
+              return;
+            }
+          }
+        }
+      });
+
+      // Buttons
+      btnScanAnother.addEventListener('click', () => fileInput.click());
+      btnClear.addEventListener('click', clearAll);
+      btnResetResult.addEventListener('click', clearAll);
+
+      // Copy to Clipboard (with fallback for sandboxed iframes)
+      btnCopy.addEventListener('click', () => {
+        if (!currentDecodedText) return;
+        const markCopied = () => {
+          copyLabel.textContent = 'Copied!';
+          if (copyTimeoutId) clearTimeout(copyTimeoutId);
+          copyTimeoutId = setTimeout(() => {
+            copyLabel.textContent = 'Copy result';
+          }, 2000);
+        };
+
+        try {
+          const temp = document.createElement('textarea');
+          temp.value = currentDecodedText;
+          temp.setAttribute('readonly', '');
+          temp.style.position = 'fixed';
+          temp.style.left = '-9999px';
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand('copy');
+          document.body.removeChild(temp);
+          markCopied();
+        } catch (_) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(currentDecodedText).then(markCopied).catch(() => {
+              showError('Copy failed', 'Please select the decoded text and copy it manually.');
+            });
+          } else {
+            showError('Copy failed', 'Please select the decoded text and copy it manually.');
+          }
+        }
+      });
+
+      // --- Optional Camera Scanner ---
+      function stopCamera() {
+        if (cameraRafId) {
+          cancelAnimationFrame(cameraRafId);
+          cameraRafId = null;
+        }
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((track) => track.stop());
+          cameraStream = null;
+        }
+        cameraVideo.srcObject = null;
+        cameraVideo.classList.add('hidden');
+        cameraOverlay.classList.add('hidden');
+        cameraPlaceholder.classList.remove('hidden');
+        btnStartCamera.classList.remove('hidden');
+        btnStopCamera.classList.add('hidden');
+      }
+
+      function scanCameraFrame() {
+        if (!cameraStream || cameraVideo.readyState !== cameraVideo.HAVE_ENOUGH_DATA) {
+          cameraRafId = requestAnimationFrame(scanCameraFrame);
+          return;
+        }
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        if (vw && vh) {
+          decodeCanvas.width = vw;
+          decodeCanvas.height = vh;
+          ctx.drawImage(cameraVideo, 0, 0, vw, vh);
+          const imgData = ctx.getImageData(0, 0, vw, vh);
+          if (typeof jsQR === 'function') {
+            const code = jsQR(imgData.data, vw, vh, { inversionAttempts: 'dontInvert' });
+            if (code && code.data) {
+              renderResult(code.data);
+              stopCamera();
+              cameraStatusText.textContent = 'QR code scanned!';
+              cameraSubtext.textContent = 'Click Start Camera to scan another code.';
+              return;
+            }
+          }
+        }
+        cameraRafId = requestAnimationFrame(scanCameraFrame);
+      }
+
+      btnStartCamera.addEventListener('click', async () => {
+        hideError();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          cameraStatusText.textContent = 'Camera not available';
+          cameraSubtext.textContent = 'Your browser does not support camera access here. Please use the Image File tab instead.';
+          return;
+        }
+        try {
+          cameraStatusText.textContent = 'Requesting camera permission...';
+          cameraSubtext.textContent = '';
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          cameraVideo.srcObject = cameraStream;
+          await cameraVideo.play();
+          cameraPlaceholder.classList.add('hidden');
+          cameraVideo.classList.remove('hidden');
+          cameraOverlay.classList.remove('hidden');
+          btnStartCamera.classList.add('hidden');
+          btnStopCamera.classList.remove('hidden');
+          cameraRafId = requestAnimationFrame(scanCameraFrame);
+        } catch (err) {
+          stopCamera();
+          cameraStatusText.textContent = 'Camera access denied or unavailable';
+          cameraSubtext.textContent = 'You can still upload, drop, or paste any QR image in the Image File tab.';
+        }
+      });
+
+      btnStopCamera.addEventListener('click', () => {
+        stopCamera();
+        cameraStatusText.textContent = 'Camera is off';
+        cameraSubtext.textContent = 'Allow camera permission to scan a QR code directly, or use the Image File tab.';
+      });
+    })();
+  </script>
+</body>
+</html>
